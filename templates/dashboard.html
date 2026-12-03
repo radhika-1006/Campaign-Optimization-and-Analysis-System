@@ -8,6 +8,7 @@
     <div class="topnav-links">
         <a href="{{ url_for('dashboard') }}">Dashboard</a>
         <a href="{{ url_for('campaigns') }}">Campaigns</a>
+        <a href="{{ url_for('ads') }}">Ads</a>
         <a href="{{ url_for('compare') }}">Compare</a>
         <a href="{{ url_for('report') }}">Report</a>
         {% if session.is_admin %}<a href="{{ url_for('admin_campaigns') }}">Admin</a>{% endif %}
@@ -16,27 +17,43 @@
 </nav>
 {% endblock %}
 {% block content %}
-<h2>Welcome, {{ user_name }}!</h2>
+<h2>{{ greeting }}, {{ user_name }}!</h2>
 <p class="sub">Here's a quick look at your campaign performance.</p>
 
 <div class="stats-grid">
     <div class="stat-box">
+        <div class="stat-icon">📁</div>
         <div class="stat-value">{{ total_campaigns }}</div>
         <div class="stat-label">Campaigns</div>
     </div>
     <div class="stat-box">
+        <div class="stat-icon">💰</div>
         <div class="stat-value">{{ total_budget }}</div>
         <div class="stat-label">Total Budget</div>
     </div>
     <div class="stat-box">
+        <div class="stat-icon">📈</div>
         <div class="stat-value">{{ total_revenue }}</div>
         <div class="stat-label">Total Revenue</div>
     </div>
     <div class="stat-box">
+        <div class="stat-icon">🎯</div>
         <div class="stat-value" style="color: {{ '#0B2545' if avg_roi >= 0 else '#B91C1C' }};">{{ avg_roi }}%</div>
         <div class="stat-label">Avg. ROI</div>
     </div>
 </div>
+
+{% if top_performer %}
+<div class="spotlight-card">
+    <div class="spotlight-icon">🏆</div>
+    <div class="spotlight-body">
+        <div class="spotlight-label">Top Performer</div>
+        <div class="spotlight-name">{{ top_performer.name }}</div>
+        <div class="spotlight-meta">{{ top_performer.platform }} &nbsp;•&nbsp; ROI {{ top_performer.roi }}% &nbsp;•&nbsp; CTR {{ top_performer.ctr }}%</div>
+    </div>
+    <a href="{{ url_for('campaigns') }}" class="spotlight-link">View all →</a>
+</div>
+{% endif %}
 
 {% if chart_labels %}
 <div class="charts-grid">
@@ -62,16 +79,33 @@
 </div>
 {% endif %}
 
-<div class="dash-links">
-    <a href="{{ url_for('campaigns') }}" class="dash-link primary">View My Campaigns</a>
-    <a href="{{ url_for('add_campaign') }}" class="dash-link">+ Add New Campaign</a>
-    <a href="{{ url_for('report') }}" class="dash-link">View Report</a>
-    {% if session.is_admin %}
-<a href="{{ url_for('admin_campaigns') }}" class="dash-link">Admin Panel</a>
-{% endif %}
+{% if recent_campaigns %}
+<h3 class="section-heading">Recent Campaigns</h3>
+<div class="recent-list">
+    {% for c in recent_campaigns %}
+    <div class="recent-item">
+        <div class="recent-item-main">
+            <span class="recent-item-name">{{ c.name }}</span>
+            <span class="recent-item-platform">{{ c.platform }}</span>
+        </div>
+        <div class="recent-item-roi" style="color: {{ '#0B2545' if c.roi >= 0 else '#B91C1C' }};">
+            {{ c.roi }}% ROI
+        </div>
+    </div>
+    {% endfor %}
 </div>
+{% endif %}
 
-<p><a href="{{ url_for('logout') }}">Logout</a></p>
+<div class="quick-actions">
+    <a href="{{ url_for('add_campaign') }}" class="quick-action-card primary">
+        <span class="quick-action-icon">+</span>
+        <span class="quick-action-label">Add New Campaign</span>
+    </a>
+    <a href="{{ url_for('campaigns') }}" class="quick-action-card">
+        <span class="quick-action-icon">📁</span>
+        <span class="quick-action-label">View My Campaigns</span>
+    </a>
+</div>
 {% endblock %}
 
 {% block scripts %}

@@ -8,6 +8,7 @@
     <div class="topnav-links">
         <a href="{{ url_for('dashboard') }}">Dashboard</a>
         <a href="{{ url_for('campaigns') }}">Campaigns</a>
+        <a href="{{ url_for('ads') }}">Ads</a>
         <a href="{{ url_for('compare') }}">Compare</a>
         <a href="{{ url_for('report') }}">Report</a>
         {% if session.is_admin %}<a href="{{ url_for('admin_campaigns') }}">Admin</a>{% endif %}
@@ -31,19 +32,19 @@
         <input type="text" name="platform" id="f_platform" placeholder="e.g. Google Ads, Facebook" value="{{ campaign.platform if campaign else '' }}" required>
 
         <label>Budget</label>
-        <input type="number" step="0.01" name="budget" id="f_budget" value="{{ campaign.budget if campaign else '' }}" required>
+        <input type="number" step="2000" min="2000" name="budget" id="f_budget" value="{{ campaign.budget if campaign else '' }}" required>
 
         <label>Impressions</label>
-        <input type="number" name="impressions" id="f_impressions" value="{{ campaign.impressions if campaign else 0 }}">
+        <input type="number" step="500" min="500" name="impressions" id="f_impressions" value="{{ campaign.impressions if campaign else 0 }}">
 
         <label>Clicks</label>
-        <input type="number" name="clicks" id="f_clicks" value="{{ campaign.clicks if campaign else 0 }}">
+        <input type="number" step="800" min="800" name="clicks" id="f_clicks" value="{{ campaign.clicks if campaign else 0 }}">
 
         <label>Conversions</label>
-        <input type="number" name="conversions" id="f_conversions" value="{{ campaign.conversions if campaign else 0 }}">
+        <input type="number" step="4000" min="4000" name="conversions" id="f_conversions" value="{{ campaign.conversions if campaign else 0 }}">
 
         <label>Revenue</label>
-        <input type="number" step="0.01" name="revenue" id="f_revenue" value="{{ campaign.revenue if campaign else 0 }}">
+        <input type="number" step="4000" min="4000" name="revenue" id="f_revenue" value="{{ campaign.revenue if campaign else 0 }}">
 
         <label>Start Date</label>
         <input type="date" name="start_date" value="{{ campaign.start_date if campaign else '' }}">
@@ -56,7 +57,18 @@
 
     <div class="preview-panel">
         <div class="preview-label">Ad Preview</div>
-        <div class="ad-mockup">
+
+        <div class="template-picker">
+            <label for="adBgImage" class="secondary-btn upload-label">📁 Upload Background Image</label>
+            <input type="file" id="adBgImage" accept="image/*" style="display:none;">
+            <label class="color-picker-label" title="Choose ad text color">
+                Text color
+                <input type="color" id="adTextColor" value="#0B2545">
+            </label>
+            <button type="button" id="photoClearBtn" class="secondary-btn">✕ Remove</button>
+        </div>
+
+        <div class="ad-mockup" id="adMockup">
             <div class="ad-mockup-top">
                 <div class="ad-mockup-avatar"></div>
                 <div>
@@ -64,14 +76,14 @@
                     <div class="ad-mockup-sponsored">Sponsored</div>
                 </div>
             </div>
-            <div class="ad-mockup-body">
+            <div class="ad-mockup-body" id="adMockupBody">
                 <div class="ad-mockup-title" id="ad_name">Your campaign name</div>
                 <div class="ad-mockup-desc" id="ad_description">Your description will appear here as ad copy.</div>
             </div>
             <div class="ad-mockup-cta">Learn More</div>
         </div>
 
-        <div class="preview-label" style="margin-top:22px;">Performance Preview</div>
+        <div class="preview-label" style="margin-top:40px;">Performance Preview</div>
         <div class="preview-card">
             <div class="preview-stats">
                 <div><span id="p_budget">0</span><small>Budget</small></div>
@@ -103,12 +115,10 @@
         const conversions = parseFloat(document.getElementById('f_conversions').value) || 0;
         const revenue = parseFloat(document.getElementById('f_revenue').value) || 0;
 
-        // Ad mockup
         document.getElementById('ad_name').textContent = name;
         document.getElementById('ad_description').textContent = description;
         document.getElementById('ad_platform').textContent = platform;
 
-        // Stats
         document.getElementById('p_budget').textContent = budget;
         document.getElementById('p_revenue').textContent = revenue;
 
@@ -127,5 +137,37 @@
 
     document.getElementById('campaignForm').addEventListener('input', updatePreview);
     updatePreview();
+
+    // Upload a background image for the ad preview
+    const mockupBody = document.getElementById('adMockupBody');
+    const nameEl = document.getElementById('ad_name');
+    const descEl = document.getElementById('ad_description');
+
+    document.getElementById('adBgImage').addEventListener('change', function (e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+            mockupBody.style.backgroundImage = `url('${ev.target.result}')`;
+            mockupBody.style.backgroundSize = 'cover';
+            mockupBody.style.backgroundPosition = 'center';
+        };
+        reader.readAsDataURL(file);
+    });
+
+    // Let the user pick the text color themselves so it stays readable over their image
+    document.getElementById('adTextColor').addEventListener('input', function (e) {
+        nameEl.style.color = e.target.value;
+        descEl.style.color = e.target.value;
+    });
+
+    document.getElementById('photoClearBtn').addEventListener('click', () => {
+        mockupBody.style.backgroundImage = 'none';
+        mockupBody.style.background = '#F7F9FC';
+        nameEl.style.color = '';
+        descEl.style.color = '';
+        document.getElementById('adBgImage').value = '';
+        document.getElementById('adTextColor').value = '#0B2545';
+    });
 </script>
 {% endblock %}

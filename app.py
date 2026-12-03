@@ -119,6 +119,11 @@ def register():
             flash("All fields are required.")
             return redirect(url_for("register"))
 
+        valid, message = is_password_valid(password)
+        if not valid:
+            flash(message)
+            return redirect(url_for("register"))
+
         hashed_pw = generate_password_hash(password)
 
         conn = get_db_connection()
@@ -176,16 +181,9 @@ def logout():
     return redirect(url_for("login"))
 
 
-# ---------------- Dashboard (placeholder for next step) ----------------
 # =====================================================
-# UPDATED DASHBOARD ROUTE
-# Replace your existing @app.route("/dashboard") function with this.
-# It pulls quick stats (total campaigns, total budget, total revenue,
-# average ROI) to show on the dashboard.
-# =====================================================
-
-# =====================================================
-# UPDATED DASHBOARD ROUTE (with chart data)
+# UPDATED DASHBOARD ROUTE (with greeting, top performer,
+# recent campaigns, and chart data)
 # Replace your existing @app.route("/dashboard") function with this.
 # =====================================================
 
@@ -205,6 +203,8 @@ def dashboard():
     finally:
         conn.close()
 
+    campaign_list = [calculate_campaign_stats(c) for c in campaign_list]
+
     total_campaigns = len(campaign_list)
     total_budget = sum(float(c["budget"] or 0) for c in campaign_list)
     total_revenue = sum(float(c["revenue"] or 0) for c in campaign_list)
@@ -213,6 +213,23 @@ def dashboard():
         avg_roi = round(((total_revenue - total_budget) / total_budget) * 100, 2)
     else:
         avg_roi = 0
+
+    # Time-based greeting
+    hour = dt.now().hour
+    if hour < 12:
+        greeting = "Good morning"
+    elif hour < 17:
+        greeting = "Good afternoon"
+    else:
+        greeting = "Good evening"
+
+    # Top performer (highest ROI)
+    top_performer = None
+    if campaign_list:
+        top_performer = max(campaign_list, key=lambda c: c["roi"])
+
+    # Recent campaigns (latest 4)
+    recent_campaigns = sorted(campaign_list, key=lambda c: c["created_at"], reverse=True)[:4]
 
     # Data for the Budget vs Revenue bar chart (per campaign)
     chart_labels = [c["name"] for c in campaign_list]
@@ -230,17 +247,19 @@ def dashboard():
     return render_template(
         "dashboard.html",
         user_name=session.get("user_name"),
+        greeting=greeting,
         total_campaigns=total_campaigns,
         total_budget=round(total_budget, 2),
         total_revenue=round(total_revenue, 2),
         avg_roi=avg_roi,
+        top_performer=top_performer,
+        recent_campaigns=recent_campaigns,
         chart_labels=chart_labels,
         chart_budgets=chart_budgets,
         chart_revenues=chart_revenues,
         platform_labels=platform_labels,
         platform_values=platform_values,
     )
-
 # =====================================================
 # CAMPAIGN MANAGEMENT MODULE
 # Add this code to your existing app.py, just above:
@@ -253,13 +272,6 @@ from datetime import datetime
 # ---------------- View all campaigns ----------------
 
 # ---------------- Add a new campaign ----------------
-@app.route("/campaigns/add", methods=["GET", "POST"])
-# =====================================================
-# UPDATED add_campaign() and edit_campaign() ROUTES
-# Replace your existing versions of BOTH functions with these,
-# which now handle the new "description" field.
-# =====================================================
-
 @app.route("/campaigns/add", methods=["GET", "POST"])
 def add_campaign():
     if "user_id" not in session:
@@ -436,6 +448,90 @@ def compare():
 
 from datetime import datetime as dt
 
+@app.route("/ads")
+def ads():
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT * FROM ads WHERE user_id=%s ORDER BY created_at DESC",
+                (session["user_id"],),
+            )
+            ad_list = cursor.fetchall()
+    finally:
+        conn.close()
+
+    return render_template("ads.html", ads=ad_list)
+
+
+@app.route("/ads/create", methods=["GET", "POST"])
+def create_ad():
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    if request.method == "POST":
+        product_name = request.form["product_name"].strip()
+        product_description = request.form.get("product_description", "").strip()
+        ad_type = request.form["ad_type"]
+        ad_text = request.form.get("ad_text", "").strip()
+        bg_color = request.form.get("bg_color", "#0B2545")
+        text_color = request.form.get("text_color", "#FFFFFF")
+
+        if not product_name or not ad_type:
+            flash("Product name and ad type are required.")
+            return redirect(url_for("create_ad"))
+
+        image_filename = None
+        file = request.files.get("image")
+        if file and file.filename and allowed_file(file.filename):
+            filename = secure_filename(file.filename)
+            unique_name = f"{session['user_id']}_{int(dt.now().timestamp())}_{filename}"
+            file.save(os.path.join(app.config["UPLOAD_FOLDER"], unique_name))
+            image_filename = unique_name
+
+        conn = get_db_connection()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """INSERT INTO ads
+                    (user_id, product_name, product_description, ad_type, ad_text, image_filename, bg_color, text_color)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                    (
+                        session["user_id"], product_name, product_description,
+                        ad_type, ad_text, image_filename, bg_color, text_color,
+                    ),
+                )
+                conn.commit()
+            flash("Ad created successfully.")
+            return redirect(url_for("ads"))
+        finally:
+            conn.close()
+
+    return render_template("ad_create.html")
+
+
+@app.route("/ads/delete/<int:ad_id>", methods=["POST"])
+def delete_ad(ad_id):
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM ads WHERE id=%s AND user_id=%s",
+                (ad_id, session["user_id"]),
+            )
+            conn.commit()
+        flash("Ad deleted.")
+    finally:
+        conn.close()
+
+    return redirect(url_for("ads"))
+
 
 @app.route("/report")
 def report():
@@ -560,121 +656,6 @@ def reject_campaign(campaign_id):
         conn.close()
 
     return redirect(url_for("admin_campaigns"))
-# =====================================================
-# AD CREATOR MODULE - PYTHON CODE
-# =====================================================
 
-# -----------------------------------------------------
-# STEP 1: Add these imports near the top of app.py,
-# with your other imports.
-# -----------------------------------------------------
-"""
-import os
-from werkzeug.utils import secure_filename
-"""
-
-# -----------------------------------------------------
-# STEP 2: Add this configuration right after app.secret_key = "..."
-# -----------------------------------------------------
-"""
-UPLOAD_FOLDER = os.path.join("static", "uploads")
-ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "webp"}
-app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-
-
-def allowed_file(filename):
-    return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
-"""
-
-# -----------------------------------------------------
-# STEP 3: Add these THREE routes anywhere among your
-# other routes (e.g. right after /report).
-# -----------------------------------------------------
-
-@app.route("/ads")
-def ads():
-    if "user_id" not in session:
-        return redirect(url_for("login"))
-
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cursor:
-            cursor.execute(
-                "SELECT * FROM ads WHERE user_id=%s ORDER BY created_at DESC",
-                (session["user_id"],),
-            )
-            ad_list = cursor.fetchall()
-    finally:
-        conn.close()
-
-    return render_template("ads.html", ads=ad_list)
-
-
-@app.route("/ads/create", methods=["GET", "POST"])
-def create_ad():
-    if "user_id" not in session:
-        return redirect(url_for("login"))
-
-    if request.method == "POST":
-        product_name = request.form["product_name"].strip()
-        product_description = request.form.get("product_description", "").strip()
-        ad_type = request.form["ad_type"]
-        ad_text = request.form.get("ad_text", "").strip()
-        bg_color = request.form.get("bg_color", "#0B2545")
-        text_color = request.form.get("text_color", "#FFFFFF")
-
-        if not product_name or not ad_type:
-            flash("Product name and ad type are required.")
-            return redirect(url_for("create_ad"))
-
-        # Handle image upload
-        image_filename = None
-        file = request.files.get("image")
-        if file and file.filename and allowed_file(file.filename):
-            filename = secure_filename(file.filename)
-            unique_name = f"{session['user_id']}_{int(dt.now().timestamp())}_{filename}"
-            file.save(os.path.join(app.config["UPLOAD_FOLDER"], unique_name))
-            image_filename = unique_name
-
-        conn = get_db_connection()
-        try:
-            with conn.cursor() as cursor:
-                cursor.execute(
-                    """INSERT INTO ads
-                    (user_id, product_name, product_description, ad_type, ad_text, image_filename, bg_color, text_color)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-                    (
-                        session["user_id"], product_name, product_description,
-                        ad_type, ad_text, image_filename, bg_color, text_color,
-                    ),
-                )
-                conn.commit()
-            flash("Ad created successfully.")
-            return redirect(url_for("ads"))
-        finally:
-            conn.close()
-
-    return render_template("ad_create.html")
-
-
-@app.route("/ads/delete/<int:ad_id>", methods=["POST"])
-def delete_ad(ad_id):
-    if "user_id" not in session:
-        return redirect(url_for("login"))
-
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cursor:
-            cursor.execute(
-                "DELETE FROM ads WHERE id=%s AND user_id=%s",
-                (ad_id, session["user_id"]),
-            )
-            conn.commit()
-        flash("Ad deleted.")
-    finally:
-        conn.close()
-
-    return redirect(url_for("ads"))
 if __name__ == "__main__":
     app.run(debug=True)
